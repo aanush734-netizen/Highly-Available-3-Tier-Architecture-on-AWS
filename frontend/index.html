@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Three-Tier Architecture Demo</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 760px; margin: 48px auto; padding: 0 18px; color: #202938; }
+    .panel { background: #f3f6fa; border-radius: 12px; padding: 22px; margin-top: 18px; }
+    button { padding: 10px 16px; border: 0; border-radius: 7px; background: #155eef; color: white; cursor: pointer; }
+    input { padding: 10px; width: min(100%, 320px); box-sizing: border-box; margin-right: 8px; }
+    li { margin: 8px 0; }
+    #status { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Three-Tier Web Application</h1>
+  <p>Frontend (Nginx) → Application API (Node.js) → Database (MySQL)</p>
+
+  <section class="panel">
+    <h2>Application status</h2>
+    <button id="healthButton">Check API health</button>
+    <p id="status">Click the button to check the backend.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Add a message</h2>
+    <form id="messageForm">
+      <input id="messageInput" maxlength="200" placeholder="Enter a message" required>
+      <button type="submit">Save</button>
+    </form>
+    <p id="saveStatus"></p>
+    <h3>Saved messages</h3>
+    <ul id="messages"></ul>
+  </section>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const messagesEl = document.getElementById("messages");
+
+    async function loadMessages() {
+      try {
+        const response = await fetch("/api/messages");
+        if (!response.ok) throw new Error("Could not load messages");
+        const messages = await response.json();
+        messagesEl.replaceChildren();
+        messages.forEach(item => {
+          const li = document.createElement("li");
+          li.textContent = `${item.message} (ID: ${item.id})`;
+          messagesEl.appendChild(li);
+        });
+      } catch (error) {
+        messagesEl.textContent = "Unable to connect to the API.";
+      }
+    }
+
+    document.getElementById("healthButton").addEventListener("click", async () => {
+      try {
+        const response = await fetch("/api/health");
+        const data = await response.json();
+        statusEl.textContent = `API status: ${data.status}; database: ${data.database}`;
+      } catch {
+        statusEl.textContent = "API is unavailable. Check Docker containers.";
+      }
+    });
+
+    document.getElementById("messageForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const input = document.getElementById("messageInput");
+      const saveStatus = document.getElementById("saveStatus");
+      try {
+        const response = await fetch("/api/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: input.value })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Save failed");
+        input.value = "";
+        saveStatus.textContent = "Message saved in the database.";
+        await loadMessages();
+      } catch (error) {
+        saveStatus.textContent = error.message;
+      }
+    });
+
+    loadMessages();
+  </script>
+</body>
+</html>
